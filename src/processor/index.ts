@@ -17,3 +17,6 @@ export { GuardrailDetectorProcessor } from './guardrail-detector';
 export type { GuardrailDetectorOptions } from './guardrail-detector';
 export { GovernanceEnrichmentProcessor } from './governance-enrichment';
 export type { GovernanceEnrichmentOptions } from './governance-enrichment';
+export { VercelAiSpanProcessor, tryDynamicRegister } from './vercel-ai-processor';
+export type { VercelAiSpanProcessorOptions } from './vercel-ai-processor';
+export { mapVercelAiSpan } from './vercel-ai-mapper';

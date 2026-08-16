@@ -86,6 +86,9 @@ export {
 } from './processor';
 export type { GuardrailDetectorOptions, GovernanceEnrichmentOptions } from './processor';
 
+export { VercelAiSpanProcessor, mapVercelAiSpan } from './processor';
+export type { VercelAiSpanProcessorOptions } from './processor';
+
 export {
   GuardrailCategory,
   SourceType,
@@ -180,6 +183,8 @@ export {
   wrapOpenAIResponsesCreate,
   patchAnthropic,
   wrapAnthropicCreate,
+  patchGemini,
+  wrapGeminiInteractionsCreate,
   patchGroq,
   wrapGroqCreate,
   patchAxios,

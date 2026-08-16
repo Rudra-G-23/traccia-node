@@ -15,6 +15,7 @@ Traccia is a lightweight, high-performance Javascript/TypeScript SDK for observa
 ## Features
 
 - **Automatic Instrumentation**: Auto-patch OpenAI, Anthropic, Groq (`groq-sdk`), LangChain support.
+- **Vercel AI SDK Support**: Remaps `ai.*` OpenTelemetry spans from `generateText`/`streamText`/`generateObject`/`embed` onto the same `llm.*` schema — see [Vercel AI SDK](#vercel-ai-sdk-ai).
 - **LLM-Aware Tracing**: Track tokens, costs, prompts, and completions automatically.
 - **Zero-Config Start**: Simple `startTracing()` call with automatic config discovery.
 - **Decorator-Based**: Trace any function with the `@observe` decorator.
@@ -172,6 +173,45 @@ const response = await client.chat.completions.create({
 Captures `llm.model`, `llm.prompt`, `llm.completion`, `llm.finish_reason`, and token usage from the same field names as OpenAI (`prompt_tokens`, `completion_tokens`, `total_tokens`).
 
 **Streaming (`stream: true`)**: the span is still created and tagged `llm.streaming: true`, but usage/completion population is intentionally skipped — `create()` resolves with a `Stream` object almost immediately, before the model has produced output.
+
+### Vercel AI SDK (`ai`)
+
+**This integration works fundamentally differently from OpenAI/Anthropic/Gemini/Groq above.** Those integrations monkey-patch a client method (`patchOpenAI()`, `wrapGeminiInteractionsCreate()`, etc.) because there's no other way to observe those SDKs. The Vercel AI SDK (`generateText`, `streamText`, `generateObject`, `streamObject`, `embed`) is different: when you pass `experimental_telemetry: { isEnabled: true }` to a call, it emits its own OpenTelemetry spans (`ai.generateText`, `ai.generateText.doGenerate`, `ai.streamText.doStream`, `ai.toolCall`, …) directly. There is no client to patch — traccia instead ships a **span processor** that recognizes those spans as they pass through the OTel pipeline and remaps their attributes onto the same `llm.*` schema the other integrations use, so exports look consistent regardless of vendor. Nothing to wrap, no `patchX()` call for this one.
+
+**Prerequisites — both are required, neither is optional:**
+
+1. **`experimental_telemetry` must be enabled per call.** It's off by default in the AI SDK; traccia cannot turn it on for you:
+   ```typescript
+   import { generateText } from 'ai';
+
+   const result = await generateText({
+     model: openai('gpt-4o'),
+     prompt: 'Write a haiku about TypeScript',
+     experimental_telemetry: { isEnabled: true }, // required, off by default
+   });
+   ```
+2. **An OTel `TracerProvider` must already be registered in your app.** The AI SDK's spans go nowhere without one — typically `@vercel/otel` in `instrumentation.ts` for Next.js/Vercel deployments, or any other OTel Node SDK setup. Traccia does not (and cannot) supply this for you.
+
+**Wiring the bridge processor** depends on which of those two you already have:
+
+- **If traccia's own `Traccia.init()` is the only OTel setup in your process** (no separate `@vercel/otel`/NodeSDK registration), the bridge is registered automatically — nothing further to do, gated by the `vercelAi` config flag (default `true`).
+- **If you already register your own provider** (e.g. `@vercel/otel`), you must pass traccia's processor into it yourself. OpenTelemetry JS SDK v2.x removed the ability to attach a span processor to a provider after it's constructed, so there is no way for traccia to inject itself after the fact — this is a hard constraint of the OTel SDK, not a traccia limitation:
+  ```typescript
+  // instrumentation.ts
+  import { registerOTel } from '@vercel/otel';
+  import { VercelAiSpanProcessor, getTracerProvider } from '@traccia/sdk';
+
+  export function register() {
+    registerOTel({
+      spanProcessors: [new VercelAiSpanProcessor({ tracerProvider: getTracerProvider() })],
+    });
+  }
+  ```
+  Call `Traccia.init()` elsewhere as usual (it detects the already-registered provider and skips creating its own).
+
+Once wired, spans map onto `llm.model`, `llm.vendor`, `llm.usage.*`, `llm.prompt`/`llm.completion` (when `recordInputs`/`recordOutputs` are left enabled), and flow through the same cost/token/guardrail pipeline as every other vendor — `llm.cost.usd` is computed automatically once `llm.model` and `llm.vendor` are populated, no extra configuration needed. `ai.toolCall` spans pass through as `span.type: 'TOOL'` with their parent/child relationship to the generation span intact.
+
+**Known limitation:** as of early 2026 there's a confirmed upstream bug ([vercel/ai#12801](https://github.com/vercel/ai/issues/12801)) where `generateText`/`generateObject` spans only emit the deprecated `ai.usage.promptTokens`/`completionTokens` attributes, not the newer `inputTokens`/`outputTokens`/`totalTokens`/`reasoningTokens`/`cachedInputTokens` ones. `streamText` is unaffected and emits the full set. Traccia's processor reads both old and new names and prefers the new ones when present, but reasoning-token and cached-token usage will be missing for `generateText`/`generateObject` calls until Vercel ships a fix.
 
 ---
 

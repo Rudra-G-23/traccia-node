@@ -13,6 +13,7 @@ import { LoggingSpanProcessor } from './processor/logging-processor';
 import { GuardrailDetectorProcessor } from './processor/guardrail-detector';
 import { GovernanceEnrichmentProcessor } from './processor/governance-enrichment';
 import { AgentEnrichmentProcessor } from './processor/agent-enricher';
+import { VercelAiSpanProcessor, tryDynamicRegister } from './processor/vercel-ai-processor';
 import { RedactionSpanProcessor } from './redaction/processor';
 import { HttpExporter, DEFAULT_ENDPOINT } from './exporter/http-exporter';
 import { OtlpExporter } from './exporter/otlp-exporter';
@@ -82,9 +83,6 @@ export async function init(config: SDKConfig = {}): Promise<TracerProvider> {
 
   started = true;
 
-  const basicProvider = new BasicTracerProvider();
-  trace.setGlobalTracerProvider(basicProvider);
-
   // Load environment
   if (config.loadEnv !== false) {
     loadEnvFile();
@@ -92,6 +90,21 @@ export async function init(config: SDKConfig = {}): Promise<TracerProvider> {
 
   // Load configuration (files + env vars)
   const loadedConfig = loadConfig();
+
+  // traccia's own provider (independent of the global OTel registration below) --
+  // created early so it can be wired into the Vercel AI bridge processor before the
+  // BasicTracerProvider is constructed.
+  const provider = getTracerProvider();
+
+  const vercelAiEnabled = config.vercelAi ?? loadedConfig.instrumentation.vercel_ai ?? true;
+  const vercelAiProcessor = vercelAiEnabled
+    ? new VercelAiSpanProcessor({ tracerProvider: provider })
+    : undefined;
+
+  const basicProvider = new BasicTracerProvider(
+    vercelAiProcessor ? { spanProcessors: [vercelAiProcessor] } : {},
+  );
+  trace.setGlobalTracerProvider(basicProvider);
 
   configureGovernance({
     statusCheckEndpoint: config.statusCheckEndpoint,
@@ -186,9 +199,6 @@ export async function init(config: SDKConfig = {}): Promise<TracerProvider> {
       providerAny.resource.attributes['traccia.service_role'] = config.serviceRole;
     }
   }
-
-  // Get or create provider
-  const provider = getTracerProvider();
 
   // Set sampler
   // Set sampler
@@ -289,6 +299,18 @@ export async function init(config: SDKConfig = {}): Promise<TracerProvider> {
 
   provider.addSpanProcessor(processor);
   registerShutdown(provider, processor);
+
+  // Best-effort fallback: if some other OTel SDK already won the global provider
+  // registration race above (trace.setGlobalTracerProvider is first-writer-wins), the
+  // processor passed into BasicTracerProvider's constructor never actually got attached
+  // anywhere live. Most OTel JS SDK v2.x providers have no API left to attach a
+  // processor after construction, so this is a no-op in that common case -- the
+  // documented fix is for the host app to pass VercelAiSpanProcessor into its own
+  // provider's `spanProcessors` array (see README). This only helps providers that
+  // still expose a dynamic `addSpanProcessor` method.
+  if (vercelAiEnabled) {
+    tryDynamicRegister(provider);
+  }
 
   return provider;
 }

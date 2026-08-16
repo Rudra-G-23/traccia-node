@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Groq (`groq-sdk`) auto-instrumentation: `patchGroq()` / `wrapGroqCreate()` for `client.chat.completions.create` — Groq's Node SDK mirrors OpenAI's shape exactly, so this follows the OpenAI patcher directly, including `llm.usage.*` read from the same `prompt_tokens` / `completion_tokens` / `total_tokens` fields
 - Streaming (`stream: true`) calls: span is created and tagged `llm.streaming: true`, but usage/completion population is intentionally skipped since `create()` resolves with a `Stream` object before the model has produced output
 - Soft-fails (no crash) when `groq-sdk` isn't installed
+- Vercel AI SDK (`ai`) support via `VercelAiSpanProcessor`: unlike the client-patch integrations above, this remaps the AI SDK's own native `ai.*` OpenTelemetry spans (emitted via `experimental_telemetry`) onto the `llm.*` schema, so `generateText`/`streamText`/`generateObject`/`streamObject`/`embed`/`embedMany` and their `.doGenerate`/`.doStream`/`.doEmbed`/`ai.toolCall` children flow through the same cost/token/guardrail pipeline as every other vendor
+- Reads both the deprecated `ai.usage.promptTokens`/`completionTokens` and the newer `inputTokens`/`outputTokens`/`totalTokens`/`reasoningTokens`/`cachedInputTokens` attribute names, preferring new when present — works around a confirmed upstream bug ([vercel/ai#12801](https://github.com/vercel/ai/issues/12801)) where `generateText`/`generateObject` only emit the deprecated names
+- Registered automatically (gated by `vercelAi` config flag, default `true`) when traccia's own `init()` owns the process's OTel provider construction; when a provider is already registered elsewhere (e.g. `@vercel/otel`), the host app passes `VercelAiSpanProcessor` into it directly — OTel JS SDK v2.x removed the ability to attach a span processor after construction, so there's no way to inject after the fact
 
 ## [0.1.9] - 2026-08-14
 

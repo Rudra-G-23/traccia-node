@@ -131,6 +131,14 @@ export interface SDKConfig {
   enableSpanLogging?: boolean;
   guardrailHeuristics?: boolean;
   redactPii?: boolean;
+  /**
+   * Enable the Vercel AI SDK span bridge, which remaps `ai.*` spans emitted by
+   * `experimental_telemetry` onto the `llm.*` schema (default: true). Only takes
+   * automatic effect if traccia's own init() constructs the process's OTel provider;
+   * if a provider is already registered (e.g. `@vercel/otel`), pass `VercelAiSpanProcessor`
+   * into its `spanProcessors` array yourself -- see README.
+   */
+  vercelAi?: boolean;
   pricingOverride?: Record<string, Record<string, number>>;
   sessionId?: string;
   userId?: string;

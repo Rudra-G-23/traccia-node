@@ -28,6 +28,7 @@ export interface InstrumentationConfig {
   max_span_depth?: number;
   guardrail_heuristics?: boolean;
   redact_pii?: boolean;
+  vercel_ai?: boolean;
 }
 
 export interface MetricsConfig {
@@ -84,6 +85,7 @@ export const ENV_VAR_MAPPING: { [key: string]: string[] } = {
   'instrumentation.enable_costs': ['TRACCIA_ENABLE_COSTS'],
   'instrumentation.guardrail_heuristics': ['TRACCIA_GUARDRAIL_HEURISTICS'],
   'instrumentation.redact_pii': ['TRACCIA_REDACT_PII'],
+  'instrumentation.vercel_ai': ['TRACCIA_ENABLE_VERCEL_AI'],
   'logging.debug': ['TRACCIA_DEBUG'],
   'logging.enable_span_logging': ['TRACCIA_ENABLE_SPAN_LOGGING'],
   'metrics.enable_metrics': ['TRACCIA_ENABLE_METRICS'],
@@ -109,6 +111,7 @@ export function loadConfig(configFile?: string): TracciaConfig {
       enable_patching: true,
       enable_token_counting: true,
       enable_costs: true,
+      vercel_ai: true,
       auto_instrument_tools: false,
       max_tool_spans: 100,
       max_span_depth: 10,
