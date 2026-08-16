@@ -14,7 +14,7 @@ Traccia is a lightweight, high-performance Javascript/TypeScript SDK for observa
 
 ## Features
 
-- **Automatic Instrumentation**: Auto-patch OpenAI, Anthropic, Groq (`groq-sdk`), LangChain support.
+- **Automatic Instrumentation**: Auto-patch OpenAI, Anthropic, Gemini (`@google/genai`), Groq (`groq-sdk`), LangChain support.
 - **Vercel AI SDK Support**: Remaps `ai.*` OpenTelemetry spans from `generateText`/`streamText`/`generateObject`/`embed` onto the same `llm.*` schema — see [Vercel AI SDK](#vercel-ai-sdk-ai).
 - **LLM-Aware Tracing**: Track tokens, costs, prompts, and completions automatically.
 - **Zero-Config Start**: Simple `startTracing()` call with automatic config discovery.
@@ -147,32 +147,32 @@ async function generateText(prompt: string) {
 const text = await generateText("Write a haiku about TypeScript");
 ```
 
-### Groq (`groq-sdk`)
+### Gemini (`@google/genai`)
 
-Groq's Node SDK mirrors the OpenAI Node SDK's shape exactly, so wrap `chat.completions.create` the same way:
+Wrap `client.interactions.create` to trace the Gemini **Interactions API** (`@google/genai` `>=2.9.0`, tested against `2.17.1`). This is the only Gemini surface instrumented today — `models.generateContent` is not covered.
 
 ```typescript
-import { Traccia, wrapGroqCreate } from '@traccia/sdk';
-import Groq from 'groq-sdk';
+import { Traccia, wrapGeminiInteractionsCreate } from '@traccia/sdk';
+import { GoogleGenAI } from '@google/genai';
 
 await Traccia.init();
 
-const client = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
-client.chat.completions.create = wrapGroqCreate(
-  client.chat.completions.create.bind(client.chat.completions),
-  client.chat.completions,
+client.interactions.create = wrapGeminiInteractionsCreate(
+  client.interactions.create.bind(client.interactions),
+  client.interactions,
 );
 
-const response = await client.chat.completions.create({
-  model: 'llama-3.3-70b-versatile',
-  messages: [{ role: 'user', content: 'Write a haiku about TypeScript' }],
+const response = await client.interactions.create({
+  model: 'models/gemini-2.5-flash',
+  input: 'Write a haiku about TypeScript',
 });
 ```
 
-Captures `llm.model`, `llm.prompt`, `llm.completion`, `llm.finish_reason`, and token usage from the same field names as OpenAI (`prompt_tokens`, `completion_tokens`, `total_tokens`).
+Captures `llm.model`, `llm.prompt`, `llm.completion`, `llm.previous_interaction_id` (multi-turn), and token usage read directly from the provider's `usage.total_*` fields (`total_input_tokens`, `total_output_tokens`, `total_thought_tokens`, `total_cached_tokens`, `total_tool_use_tokens`, `total_tokens`) — never synthesized from input+output, so thinking/cache/tool tokens aren't dropped.
 
-**Streaming (`stream: true`)**: the span is still created and tagged `llm.streaming: true`, but usage/completion population is intentionally skipped — `create()` resolves with a `Stream` object almost immediately, before the model has produced output.
+**Streaming (`stream: true`)**: the span is still created and ends with request attributes (`llm.streaming: true`), but usage/completion population is intentionally skipped — `create()` resolves with a `Stream` object almost immediately, before the model has produced output, so populating from it would record a near-zero duration and no usage data.
 
 ### Vercel AI SDK (`ai`)
 
@@ -255,7 +255,7 @@ project = "my-default-project"
 # Enable/disable specific integrations
 langchain = true
 openai = true
-groq = true
+gemini = true
 ```
 
 ### Environment Variables

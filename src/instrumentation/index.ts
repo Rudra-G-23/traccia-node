@@ -7,6 +7,7 @@
 // LLM Client Instrumentation
 export { patchOpenAI, wrapOpenAICreate, patchOpenAIResponses, wrapOpenAIResponsesCreate } from './openai';
 export { patchAnthropic, wrapAnthropicCreate } from './anthropic';
+export { patchGemini, wrapGeminiInteractionsCreate } from './gemini';
 export { patchGroq, wrapGroqCreate } from './groq';
 
 // HTTP Client Instrumentation
