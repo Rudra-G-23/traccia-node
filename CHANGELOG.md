@@ -5,6 +5,13 @@ All notable changes to the Traccia SDK for TypeScript will be documented in this
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Groq (`groq-sdk`) auto-instrumentation: `patchGroq()` / `wrapGroqCreate()` for `client.chat.completions.create` — Groq's Node SDK mirrors OpenAI's shape exactly, so this follows the OpenAI patcher directly, including `llm.usage.*` read from the same `prompt_tokens` / `completion_tokens` / `total_tokens` fields
+- Streaming (`stream: true`) calls: span is created and tagged `llm.streaming: true`, but usage/completion population is intentionally skipped since `create()` resolves with a `Stream` object before the model has produced output
+- Soft-fails (no crash) when `groq-sdk` isn't installed
+
 ## [0.1.9] - 2026-08-14
 
 ### Added

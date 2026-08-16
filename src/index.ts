@@ -180,6 +180,8 @@ export {
   wrapOpenAIResponsesCreate,
   patchAnthropic,
   wrapAnthropicCreate,
+  patchGroq,
+  wrapGroqCreate,
   patchAxios,
   createTracedAxios,
   patchFetch,

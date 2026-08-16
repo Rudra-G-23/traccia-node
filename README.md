@@ -14,7 +14,7 @@ Traccia is a lightweight, high-performance Javascript/TypeScript SDK for observa
 
 ## Features
 
-- **Automatic Instrumentation**: Auto-patch OpenAI, Anthropic, LangChain support.
+- **Automatic Instrumentation**: Auto-patch OpenAI, Anthropic, Groq (`groq-sdk`), LangChain support.
 - **LLM-Aware Tracing**: Track tokens, costs, prompts, and completions automatically.
 - **Zero-Config Start**: Simple `startTracing()` call with automatic config discovery.
 - **Decorator-Based**: Trace any function with the `@observe` decorator.
@@ -146,6 +146,33 @@ async function generateText(prompt: string) {
 const text = await generateText("Write a haiku about TypeScript");
 ```
 
+### Groq (`groq-sdk`)
+
+Groq's Node SDK mirrors the OpenAI Node SDK's shape exactly, so wrap `chat.completions.create` the same way:
+
+```typescript
+import { Traccia, wrapGroqCreate } from '@traccia/sdk';
+import Groq from 'groq-sdk';
+
+await Traccia.init();
+
+const client = new Groq({ apiKey: process.env.GROQ_API_KEY });
+
+client.chat.completions.create = wrapGroqCreate(
+  client.chat.completions.create.bind(client.chat.completions),
+  client.chat.completions,
+);
+
+const response = await client.chat.completions.create({
+  model: 'llama-3.3-70b-versatile',
+  messages: [{ role: 'user', content: 'Write a haiku about TypeScript' }],
+});
+```
+
+Captures `llm.model`, `llm.prompt`, `llm.completion`, `llm.finish_reason`, and token usage from the same field names as OpenAI (`prompt_tokens`, `completion_tokens`, `total_tokens`).
+
+**Streaming (`stream: true`)**: the span is still created and tagged `llm.streaming: true`, but usage/completion population is intentionally skipped — `create()` resolves with a `Stream` object almost immediately, before the model has produced output.
+
 ---
 
 ## Configuration
@@ -188,6 +215,7 @@ project = "my-default-project"
 # Enable/disable specific integrations
 langchain = true
 openai = true
+groq = true
 ```
 
 ### Environment Variables
